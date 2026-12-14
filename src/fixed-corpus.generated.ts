@@ -3503,7 +3503,7 @@ export const FIXED_CORPUS: readonly string[] = [
   "holidayName",
   "hourCost",
   "hourPrice",
-  "hours / estimateHours (above 1 when over the estimate); null without a positive estimate.",
+  "hours / estimateHours (above 1 when over the estimate, below 0 when corrections leave net negative hours); null without a positive estimate.",
   "hours:delete",
   "hours:read",
   "hours:write",

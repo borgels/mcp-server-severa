@@ -38,9 +38,8 @@ export const projectHoursRowShape = {
   estimateShare: z
     .number()
     .finite()
-    .min(0)
     .nullable()
-    .describe('hours / estimateHours (above 1 when over the estimate); null without a positive estimate.'),
+    .describe('hours / estimateHours (above 1 when over the estimate, below 0 when corrections leave net negative hours); null without a positive estimate.'),
 };
 
 export const projectHoursOutputShape = {
@@ -80,9 +79,8 @@ export const projectHoursOutputShape = {
       estimateShare: z
         .number()
         .finite()
-        .min(0)
         .nullable()
-        .describe('hours / estimateHours (above 1 when over the estimate); null without a positive estimate.'),
+        .describe('hours / estimateHours (above 1 when over the estimate, below 0 when corrections leave net negative hours); null without a positive estimate.'),
       entryCount: z.number().int().min(0).describe('Number of work hour entries read.'),
       peopleCount: z.number().int().min(0).describe('Number of different people who registered hours.'),
       lastEventDate: date().nullable().describe('Latest event date among the hours read, YYYY-MM-DD; null when none.'),
@@ -290,7 +288,7 @@ export async function projectHoursSummary(client: SeveraClient, input: ProjectHo
         hours: round2(tally.hours),
         billableHours: round2(tally.billable),
         estimateHours: estimate === null ? null : round2(estimate),
-        estimateShare: share(Math.max(tally.hours, 0), estimate),
+        estimateShare: share(tally.hours, estimate),
       };
     })
     .sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name) || a.phaseGuid.localeCompare(b.phaseGuid));
@@ -317,7 +315,7 @@ export async function projectHoursSummary(client: SeveraClient, input: ProjectHo
       uninvoicedBillableHours: round2(totals.uninvoicedBillable),
       estimateHours: estimate,
       remainingHours: estimate === null ? null : round2(estimate - totals.hours),
-      estimateShare: share(Math.max(totals.hours, 0), estimate),
+      estimateShare: share(totals.hours, estimate),
       entryCount: totals.entries,
       peopleCount: people.size,
       lastEventDate: lastDay,

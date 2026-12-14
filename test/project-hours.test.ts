@@ -191,6 +191,19 @@ describe('project hours summary', () => {
     // Hours on phases Severa did not list still count, under the phase id.
     expect(summary.rows[0]).toMatchObject({ phaseGuid: BUILD_FRONT, name: BUILD_FRONT, estimateHours: null, estimateShare: null });
   });
+  it('gives the plain share hours / estimate, also when corrections leave net negative hours', async () => {
+    const { fetchImpl } = severa({
+      phaseData: [{ guid: DESIGN, name: 'Design', parentPhase: null, workHoursEstimate: 10 }],
+    });
+    const only = vi.fn<typeof fetch>(async (input, init) => {
+      if (new URL(String(input)).pathname.endsWith('/workhours')) return json([hour(DESIGN, '2026-10-01', -5)]);
+      return fetchImpl(input, init);
+    });
+    const summary = await projectHoursSummary(client(only), { projectGuid: PROJECT });
+    expect(projectHoursOutputSchema.safeParse(summary).success).toBe(true);
+    expect(summary.totals).toMatchObject({ hours: -5, estimateHours: 10, remainingHours: 15, estimateShare: -0.5 });
+    expect(summary.rows[0]).toMatchObject({ phaseGuid: DESIGN, hours: -5, estimateShare: -0.5 });
+  });
 });
 
 describe('project hours summary: the fixed form', () => {
