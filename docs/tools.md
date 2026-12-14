@@ -43,6 +43,8 @@ Curated reads:
 
 - `severa_search_customers`, `severa_get_customer`, `severa_search_contacts`
 - `severa_search_projects`, `severa_get_project`, `severa_project_overview`
+- `severa_project_hours_summary`: hours on one project against its estimate, per
+  phase, optionally for a period, in a fixed answer form (`outputSchema`)
 - `severa_search_invoices`
 - `severa_search_workhours`, `severa_search_time_entries`
 - `severa_search_fees`, `severa_search_travel_expenses`

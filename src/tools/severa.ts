@@ -21,12 +21,18 @@ import {
   prepareSeveraRequest,
   verifyPreparedRequest,
 } from '../severa/requests.js';
+import { projectHoursOutputSchema, projectHoursSummary } from '../severa/project-hours.js';
 
 const guidSchema = z
   .string()
   .trim()
   .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'Use a Severa GUID.');
 const isoDateSchema = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.');
+/** A YYYY-MM-DD date that is a real calendar day. */
+const calendarDateSchema = isoDateSchema.refine(
+  value => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value),
+  'Use a real calendar date (YYYY-MM-DD).',
+);
 const isoDateTimeSchema = z.string().trim().min(1);
 const querySchema = z.record(z.string(), z.unknown()).default({});
 const bodySchema = z.unknown().optional();
@@ -261,6 +267,30 @@ export function registerSeveraTools(server: McpServer, client: SeveraClient): vo
       ]);
       Object.assign(result, Object.fromEntries(entries.filter(Boolean) as Array<[string, unknown]>));
       return jsonToolResult(result);
+    }),
+  );
+
+  server.registerTool(
+    'severa_project_hours_summary',
+    {
+      title: 'Summarize Severa Project Hours',
+      description:
+        'Hours registered on one project against its work hours estimate: total, billable, non-billable and invoiced hours, '
+        + 'the estimate summed over the phases, remaining hours and the share used, and one row per phase, most hours first. '
+        + 'Optionally for a period of event dates (eventDateStart/eventDateEnd, both days included).',
+      inputSchema: {
+        projectGuid: guidSchema,
+        eventDateStart: calendarDateSchema.optional(),
+        eventDateEnd: calendarDateSchema.optional(),
+      },
+      outputSchema: projectHoursOutputSchema,
+      annotations: READ_TOOL_ANNOTATIONS,
+    },
+    async input => runAuditedTool('severa_project_hours_summary', input, async () => {
+      if (input.eventDateStart && input.eventDateEnd && input.eventDateStart > input.eventDateEnd) {
+        throw new Error('eventDateStart must not be after eventDateEnd.');
+      }
+      return fixedFormResult(projectHoursOutputSchema, await projectHoursSummary(client, input));
     }),
   );
 
@@ -745,6 +775,33 @@ function auditTarget(input: unknown): unknown {
     reason: value.reason,
     operationHash: value.operationHash,
     confirmOperationHash: value.confirmOperationHash,
+  };
+}
+
+/** In front of an answer that did not fit the tool's fixed form: the call went through, the data is below as text. */
+export const OUTPUT_NOT_IN_FORM_NOTE =
+  "The call succeeded, but the answer did not match the tool's declared output form, so it is given as text only below. Do not repeat the call.";
+
+/**
+ * The result of a tool with a fixed answer form (outputSchema): the JSON text first, for clients that read only text,
+ * and the same data as structuredContent once it is checked against the form. An answer that does not fit is never
+ * refused: it goes on as text only, behind a note that the call succeeded, marked as an error for the protocol only,
+ * because a client that has the form refuses a successful answer without structuredContent.
+ */
+export function fixedFormResult(schema: z.ZodType, data: unknown) {
+  const text = JSON.stringify(data, null, 2);
+  if (!schema.safeParse(data).success) {
+    return {
+      isError: true,
+      content: [
+        { type: 'text' as const, text: OUTPUT_NOT_IN_FORM_NOTE },
+        { type: 'text' as const, text },
+      ],
+    };
+  }
+  return {
+    content: [{ type: 'text' as const, text }],
+    structuredContent: data as Record<string, unknown>,
   };
 }
 
