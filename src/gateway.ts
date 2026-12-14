@@ -23,7 +23,7 @@ import {
   type InstancePolicy,
   type ResolvedInstancePolicy,
 } from './severa/scope.js';
-import { registerSeveraTools } from './tools/severa.js';
+import { OUTPUT_NOT_IN_FORM_NOTE, registerSeveraTools } from './tools/severa.js';
 import { REDACTION_MARKER, SecretRedactor } from './upstream-http.js';
 
 /**
@@ -73,6 +73,12 @@ export interface GatewayToolDefinition {
   riskLevel: GatewayRiskLevel;
   enabledByDefault: boolean;
   inputSchema: GatewayJsonObject;
+  /**
+   * The fixed form of the tool's answer (MCP outputSchema), as JSON Schema with an object root, when the tool has one.
+   * A successful call then returns its data as `structuredContent` in this form, so a host can list the form and check
+   * each answer against it. Absent for a tool that passes Severa's data on as it is.
+   */
+  outputSchema?: GatewayJsonObject;
 }
 
 /**
@@ -116,6 +122,8 @@ export interface GatewayToolCatalogEntry {
   readonly riskLevel: GatewayRiskLevel;
   readonly enabledByDefault: boolean;
   readonly inputSchema: { readonly [key: string]: GatewayReadonlyJsonValue };
+  /** The fixed form of the tool's answer, when it has one (see GatewayToolDefinition.outputSchema). */
+  readonly outputSchema?: { readonly [key: string]: GatewayReadonlyJsonValue };
   /**
    * Every Severa request the tool may make, the client-credentials token
    * request (`POST /v1/login/oauth/token`) included. Empty for a tool that
@@ -251,6 +259,17 @@ const GATEWAY_TOOLS: ReadonlyArray<{
     upstream: [token, get('/v1/projects/{guid}')],
   },
   {
+    name: 'project_hours_summary',
+    title: 'Summarize Severa project hours',
+    description:
+      'Hours registered on one project against its work hours estimate: total, billable, non-billable and invoiced hours, '
+      + 'the estimate, remaining hours and the share used, and one row per phase, most hours first. Optionally for a '
+      + 'period of event dates. The answer has a fixed form (outputSchema).',
+    riskLevel: 'read',
+    summary: 'Severa project hours.',
+    upstream: [token, get('/v1/projects/{guid}'), get('/v1/projects/{guid}/phaseswithhierarchy'), get('/v1/projects/{projectGuid}/workhours')],
+  },
+  {
     name: 'rest_read',
     title: 'Run guarded Severa REST read',
     description:
@@ -265,6 +284,8 @@ const GATEWAY_TOOLS: ReadonlyArray<{
 type RegisteredHandler = (input: Record<string, unknown>) => Promise<unknown>;
 interface RegisteredTool {
   inputSchema: z.ZodType;
+  /** The fixed form of the answer, when the tool has one. */
+  outputSchema?: z.ZodType;
   handler: RegisteredHandler;
 }
 
@@ -275,8 +296,12 @@ interface RegisteredTool {
 function registeredTools(client: SeveraClient): Map<string, RegisteredTool> {
   const tools = new Map<string, RegisteredTool>();
   const server = {
-    registerTool(name: string, config: { inputSchema?: z.ZodRawShape }, handler: RegisteredHandler): void {
-      tools.set(name, { inputSchema: z.strictObject(config.inputSchema ?? {}), handler });
+    registerTool(name: string, config: { inputSchema?: z.ZodRawShape; outputSchema?: z.ZodType }, handler: RegisteredHandler): void {
+      tools.set(name, {
+        inputSchema: z.strictObject(config.inputSchema ?? {}),
+        ...(config.outputSchema ? { outputSchema: config.outputSchema } : {}),
+        handler,
+      });
     },
   };
   registerSeveraTools(server as never, client);
@@ -288,9 +313,9 @@ function registeredTools(client: SeveraClient): Map<string, RegisteredTool> {
  * is validated with. `format` is dropped: validators such as Ajv reject
  * unknown formats in strict mode, and zod checks the values when the call runs.
  */
-function toJsonSchema(schema: z.ZodType): GatewayJsonObject {
+function toJsonSchema(schema: z.ZodType, io: 'input' | 'output' = 'input'): GatewayJsonObject {
   const { $schema: _ignored, ...json } = z.toJSONSchema(schema, {
-    io: 'input',
+    io,
     override: ctx => {
       delete (ctx.jsonSchema as Record<string, unknown>).format;
     },
@@ -325,6 +350,7 @@ function definition(tool: (typeof GATEWAY_TOOLS)[number]): GatewayToolDefinition
     riskLevel: tool.riskLevel,
     enabledByDefault: tool.riskLevel === 'read',
     inputSchema: toJsonSchema(registered.inputSchema),
+    ...(registered.outputSchema ? { outputSchema: toJsonSchema(registered.outputSchema, 'output') } : {}),
   };
 }
 
@@ -506,7 +532,8 @@ function buildSeveraGateway(options: SeveraGatewayOptions, credentials: Credenti
       }
 
       const result = await tool.handler(parsed.data as Record<string, unknown>);
-      return normalizeResult(result, redactor, SUMMARIES.get(name) ?? 'Severa gateway result.');
+      const normalized = normalizeResult(result, redactor, SUMMARIES.get(name) ?? 'Severa gateway result.');
+      return tool.outputSchema ? inForm(normalized, tool.outputSchema) : normalized;
     } catch (error) {
       return errorResult(formatUnknownError(error), failureMetadata(error));
     }
@@ -633,6 +660,22 @@ function jsonResult(text: string, structuredContent: unknown): GatewayToolResult
   return {
     content: [{ type: 'text', text: `${text}\n\n${JSON.stringify(data)}` }],
     structuredContent: data,
+  };
+}
+
+/**
+ * A tool with a fixed form, after redaction: structuredContent only when the final data still fits the form. One that
+ * does not (the handler found it out of form, or redaction changed it) goes on as text only, behind the note that the
+ * call succeeded, and is not an error: the person still gets the data, and a host never gets data it cannot trust to
+ * be in the promised form.
+ */
+function inForm(result: GatewayToolResult, schema: z.ZodType): GatewayToolResult {
+  if (result.isError || result.structuredContent === undefined) return result;
+  if (schema.safeParse(result.structuredContent).success) return result;
+  const { structuredContent, ...rest } = result;
+  return {
+    ...rest,
+    content: [{ type: 'text', text: OUTPUT_NOT_IN_FORM_NOTE }, { type: 'text', text: JSON.stringify(structuredContent) }],
   };
 }
 

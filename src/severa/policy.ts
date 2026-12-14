@@ -37,6 +37,7 @@ const ALLOWED_READ_TOOLS = new Set([
   'severa_search_projects',
   'severa_get_project',
   'severa_project_overview',
+  'severa_project_hours_summary',
   'severa_search_invoices',
   'severa_search_workhours',
   'severa_search_time_entries',

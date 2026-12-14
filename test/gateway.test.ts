@@ -96,6 +96,7 @@ const MINIMAL_INPUT: Record<string, GatewayJsonObject> = {
   get_customer: { customerGuid: GUID },
   search_projects: {},
   get_project: { projectGuid: GUID },
+  project_hours_summary: { projectGuid: GUID },
   rest_read: { path: '/v1/customers' },
 };
 
@@ -113,6 +114,7 @@ describe('Severa gateway surface', () => {
       ['get_customer', 'read', true],
       ['search_projects', 'read', true],
       ['get_project', 'read', true],
+      ['project_hours_summary', 'read', true],
       ['rest_read', 'read', true],
     ]);
     expect(Object.keys(MINIMAL_INPUT)).toEqual(severaGatewayTools.map(tool => tool.name));
@@ -142,6 +144,15 @@ describe('Severa gateway surface', () => {
       ['get_customer', [token, 'GET /v1/customers/{guid}']],
       ['search_projects', [token, 'GET /v1/projects', 'GET /v1/salescases']],
       ['get_project', [token, 'GET /v1/projects/{guid}']],
+      [
+        'project_hours_summary',
+        [
+          token,
+          'GET /v1/projects/{guid}',
+          'GET /v1/projects/{guid}/phaseswithhierarchy',
+          'GET /v1/projects/{projectGuid}/workhours',
+        ],
+      ],
     ]);
     // The REST read: the token request and every read operation of the catalog, nothing that writes.
     const rest = severaToolCatalog.find(entry => entry.name === 'rest_read')!;
@@ -295,7 +306,8 @@ describe('Severa gateway upstream requests', () => {
       const gateway = createSeveraGateway({ ...A, baseUrl: BASE, fetchImpl });
       const result = await gateway.callTool(entry.name, MINIMAL_INPUT[entry.name]);
       expect(result.isError, `${entry.name}: ${result.content[0]?.text}`).toBeUndefined();
-      expect(seen.length, entry.name).toBe(entry.upstream.length === 0 ? 0 : 2);
+      // The hours summary reads the project, its phases and one page of work hours; every other tool makes one request.
+      expect(seen.length, entry.name).toBe(entry.upstream.length === 0 ? 0 : entry.name === 'project_hours_summary' ? 4 : 2);
       for (const request of seen) {
         const [method, path] = request.split(' ');
         expect(
@@ -488,6 +500,7 @@ describe('Severa gateway results', () => {
       get_customer: 'Severa customer.',
       search_projects: 'Severa projects.',
       get_project: 'Severa project.',
+      project_hours_summary: 'Severa project hours.',
       rest_read: 'Severa data.',
     });
   });

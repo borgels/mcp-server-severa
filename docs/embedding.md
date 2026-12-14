@@ -42,7 +42,9 @@ The module exports:
   code (`http_<status>`, `timeout` or `error`), never as its message.
 - `severaGatewayTools`: the definitions (`name` without prefix, `title`,
   `description`, `riskLevel`, `enabledByDefault`, `inputSchema` as JSON
-  Schema derived from the zod schema the call is validated with).
+  Schema derived from the zod schema the call is validated with, and
+  `outputSchema` for a tool whose answer has a fixed form: today only
+  `project_hours_summary`).
 - `severaToolCatalog`: the same tools, deeply frozen, with `upstream` (method
   and path template of every Severa request the tool may make, the token
   request included) and `broad` (true when the input chooses what is read).
@@ -63,6 +65,7 @@ The module exports:
 | `get_customer` | read | no | `GET /v1/customers/{guid}` |
 | `search_projects` | read | no | `GET /v1/projects`, `GET /v1/salescases` |
 | `get_project` | read | no | `GET /v1/projects/{guid}` |
+| `project_hours_summary` | read | no | `GET /v1/projects/{guid}`, `GET /v1/projects/{guid}/phaseswithhierarchy`, `GET /v1/projects/{projectGuid}/workhours` |
 | `rest_read` | read | **yes** | every read operation of the OpenAPI catalog, chosen by `method` and `path` |
 
 `rest_read` reads anything the client may read, so it is the one broad tool:
@@ -80,6 +83,14 @@ writes, no disabled tools, no audit records); it never reads
 runs in a call scope of its own (AsyncLocalStorage), so a call made from
 inside another instance's call never inherits its policy, sink, redactor or
 caller. There is no process-wide registry of secrets.
+
+**Fixed answer form.** A tool with `outputSchema` (`project_hours_summary`)
+returns its data as `structuredContent` in that form: hours in decimal hours,
+dates as `YYYY-MM-DD`, a value Severa did not give as `null`, totals over
+everything the call read and `complete: false` when it stopped at its page
+limit. The gateway checks the final, redacted data against the form; data that
+no longer fits goes on as text only (a note that the call succeeded, then the
+JSON), without `structuredContent`, and is not an error.
 
 **Results.** A successful result has `structuredContent` and one text block:
 a short summary, a blank line, and the same data as compact JSON. The data

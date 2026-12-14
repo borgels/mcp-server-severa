@@ -70,6 +70,7 @@ const CURATED_CAPABILITIES: SeveraCapability[] = [
   toolCapability('severa_search_projects', 'Search Projects', 'Search projects and sales cases by customer, status, owner, billable state, number, or changed-since filters.', 'read', ['projects:read'], ['projects', 'sales case', 'case', 'billable']),
   toolCapability('severa_get_project', 'Get Project', 'Fetch project details by GUID.', 'read', ['projects:read'], ['project', 'case']),
   toolCapability('severa_project_overview', 'Get Project Overview', 'Fetch a project plus phases, members, work hours, fees, invoices, travel expenses, and files as requested.', 'read', ['projects:read'], ['project', 'overview', 'financials']),
+  toolCapability('severa_project_hours_summary', 'Summarize Project Hours', 'Hours on one project against its work hours estimate: total, billable, invoiced, remaining and per phase, optionally for a period.', 'read', ['projects:read', 'hours:read'], ['project', 'hours', 'budget', 'estimate']),
   toolCapability('severa_search_invoices', 'Search Invoices', 'Search invoices and invoice rows, including project invoice context.', 'read', ['invoices:read'], ['invoice', 'billing']),
   toolCapability('severa_search_workhours', 'Search Work Hours', 'Search work hours by date range, user, project, approval, billable status, or changedSince.', 'read', ['hours:read'], ['time', 'hours', 'approval']),
   toolCapability('severa_search_time_entries', 'Search Time Entries', 'Search time entries by user, date range, and pagination.', 'read', ['hours:read'], ['time entries', 'timer']),

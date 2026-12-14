@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0 (2026-12-14)
+
+- New read tool `severa_project_hours_summary` (gateway: `project_hours_summary`): the hours
+  registered on one project against its work hours estimate, optionally for a period of event
+  dates (`eventDateStart`/`eventDateEnd`, both days included). Totals over every work hour read
+  (total, billable, non-billable, invoiced and billable-not-invoiced hours, estimate, remaining
+  hours, share used, entries, people, latest event date), `complete` (false when the limit of
+  50 pages of 100 work hours was reached) and one row per phase with hours or an estimate, most
+  hours first. The project's estimate counts each phase as the larger of its own estimate and
+  the sum of its subphases, so a rolled-up estimate is not counted twice. Hours in decimal hours,
+  dates as `YYYY-MM-DD`, a value Severa did not give as `null`. Requests:
+  `GET /v1/projects/{guid}`, `GET /v1/projects/{guid}/phaseswithhierarchy` and
+  `GET /v1/projects/{projectGuid}/workhours`. Nothing is kept between calls.
+- The answer has a fixed form (MCP `outputSchema`, `projectHoursOutputSchema`). The MCP server
+  returns it as `structuredContent` after checking it against the form; an answer that does not
+  fit goes on as text only, behind a note that the call succeeded.
+- Embedding (`./gateway`): `GatewayToolDefinition` and `GatewayToolCatalogEntry` carry
+  `outputSchema` (JSON Schema, object root) for a tool with a fixed form, as in
+  `mcp-server-template`. The gateway checks the final, redacted data against the form again:
+  data that no longer fits is passed on as text only, without `structuredContent`, and is not
+  an error. Tools without a fixed form are unchanged.
+
 ## 0.5.2 (2026-11-30)
 
 - CI and publish workflows check out the code with `persist-credentials: false`,
